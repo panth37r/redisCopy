@@ -26,6 +26,21 @@ func (v Value) Marshal() []byte {
 		return fmt.Appendf(nil, "-%s\r\n", v.Str)
 	case "nil":
 		return fmt.Append(nil, "$-1\r\n")
+	case "int":
+		return fmt.Appendf(nil, ":%d\r\n", v.Num)
+	case "nil-array":
+		return fmt.Append(nil, "*-1\r\n")
+	case "array":
+		n := len(v.Array)
+		if n == 0 {
+			return fmt.Appendf(nil, "*0\r\n")
+		}
+		buf := []byte{}
+		buf = fmt.Appendf(nil, "*%d\r\n", n)
+		for _, val := range v.Array {
+			buf = append(buf, val.Marshal()...)
+		}
+		return buf
 	default:
 		return nil
 	}

@@ -1,16 +1,18 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net"
 	"os"
 	"strings"
 
-	rediscore "github.com/codecrafters-io/redis-starter-go/redisCore"
+	rediscore "github.com/panth37r/redisCopy/redisCore"
 )
 
-// Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
+var storage = rediscore.NewStorage()
+var list = rediscore.NewList()
 
 func handleConnection(conn net.Conn) {
 	remAddr := conn.RemoteAddr()
@@ -19,15 +21,14 @@ func handleConnection(conn net.Conn) {
 	log.Println("connection from:", remAddr)
 
 	respParser := rediscore.NewParser(conn)
-	storage := rediscore.NewStorage()
-
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	for {
 		value, err := respParser.Read()
 		if err != nil {
 			log.Println(err)
 			return
 		}
-		log.Println(value)
 		if value.Type == "array" {
 			if len(value.Array) == 0 {
 				continue
@@ -42,6 +43,22 @@ func handleConnection(conn net.Conn) {
 				conn.Write(rediscore.Get(value.Array, storage).Marshal())
 			case "set":
 				conn.Write(rediscore.Set(value.Array, storage).Marshal())
+			case "rpush":
+				conn.Write(rediscore.Rpush(value.Array, list).Marshal())
+			case "lpush":
+				conn.Write(rediscore.Lpush(value.Array, list).Marshal())
+			case "lrange":
+				conn.Write(rediscore.Lrange(value.Array, list).Marshal())
+			case "llen":
+				conn.Write(rediscore.Llen(value.Array, list).Marshal())
+			case "lpop":
+				if len(value.Array) == 2 {
+					conn.Write(rediscore.Lpop(value.Array, list).Marshal())
+				} else {
+					conn.Write(rediscore.LpopN(value.Array, list).Marshal())
+				}
+			case "blpop":
+				conn.Write(rediscore.BLpop(ctx, value.Array, list).Marshal())
 			default:
 				conn.Write(rediscore.Value{Type: "error", Str: "uknown method"}.Marshal())
 				continue
@@ -53,7 +70,6 @@ func handleConnection(conn net.Conn) {
 }
 
 func main() {
-	// You can use print statements as follows for debugging, they'll be visible when running tests.
 	fmt.Println("Logs from your program will appear here!")
 
 	l, err := net.Listen("tcp", "0.0.0.0:6379")
@@ -61,6 +77,7 @@ func main() {
 		fmt.Println("Error accepting connection: ", err.Error())
 		os.Exit(1)
 	}
+
 	for {
 		conn, err := l.Accept()
 
